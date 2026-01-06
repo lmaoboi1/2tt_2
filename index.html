@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TT Chest Run</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;900&display=swap');
+
+        /* --- USER CONTROLS FOR COINS ON CARD --- */
+        :root {
+            --coin-size: 45px;      /* Change size of the coins */
+            --coin-x-offset: -19px;   /* Move coins Left (-) or Right (+) */
+            --coin-y-offset: -18px;   /* Move coins Up (-) or Down (+) */
+            --slot-gap: 5px;       /* Space between coins */
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #f4f4f4;
+            font-family: 'Montserrat', sans-serif;
+            color: #333;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #game-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        /* UI Overlay Styles */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            transition: opacity 0.5s ease;
+        }
+
+        /* Card Styles */
+        .card-wrapper {
+            position: relative;
+            width: 300px;
+            height: auto;
+        }
+
+        #card-container {
+            position: absolute;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .tt-card-bg {
+            width: 100%;
+            display: block;
+            filter: drop-shadow(0 5px 15px rgba(0,0,0,0.1));
+            border-radius: 12px;
+        }
+
+        .coin-slots-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            /* Apply User Controls for Position */
+            transform: translate(calc(-50% + var(--coin-x-offset)), calc(-50% + var(--coin-y-offset)));
+            display: flex;
+            gap: var(--slot-gap);
+            width: auto; /* Allow width to be determined by content */
+            justify-content: center;
+        }
+
+        .slot {
+            /* Apply User Controls for Size */
+            width: var(--coin-size);
+            height: var(--coin-size);
+            border-radius: 50%;
+            background: transparent;
+            border: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+        }
+
+        .slot.filled {
+            opacity: 1;
+            animation: bouncePop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        
+        .slot.filled::after, .slot.static-filled::after {
+            content: '';
+            width: 100%;
+            height: 100%;
+            background-image: url('https://i.ibb.co/S42SJwyH/TTcoin.png');
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            border-radius: 50%;
+        }
+
+        .slot.static-filled {
+            opacity: 1;
+        }
+
+        @keyframes bouncePop {
+            0% { transform: scale(0); opacity: 0; }
+            50% { transform: scale(1.4); opacity: 1; }
+            100% { transform: scale(1); }
+        }
+
+        /* Screens Layout */
+        #start-screen, #game-over-screen, #win-screen, #withdraw-screen, #success-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #ffffff; 
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            pointer-events: auto;
+            opacity: 1;
+            visibility: visible;
+            transition: opacity 0.4s ease, visibility 0.4s ease;
+        }
+
+        /* Titles */
+        h1 {
+            font-size: 8vmin;
+            margin-bottom: 2vh;
+            text-align: center;
+            background: linear-gradient(45deg, #25f4ee, #fe2c55);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0px 2px 5px rgba(0,0,0,0.1);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        p {
+            font-size: 4vmin;
+            color: #555;
+            text-align: center;
+            max-width: 80%;
+            line-height: 1.5;
+            font-weight: 600;
+            margin-bottom: 20px;
+        }
+
+        /* Input */
+        input[type="text"] {
+            padding: 15px 25px;
+            font-size: 5vmin;
+            border-radius: 50px;
+            border: 2px solid #e0e0e0;
+            outline: none;
+            width: 70%;
+            max-width: 300px;
+            margin-bottom: 30px;
+            font-family: 'Montserrat', sans-serif;
+            text-align: center;
+            color: #333;
+            background: #fff;
+            transition: border-color 0.3s, box-shadow 0.3s;
+            touch-action: manipulation; /* Improved mobile touch response */
+        }
+        input[type="text"]:focus {
+            border-color: #fe2c55;
+            box-shadow: 0 0 10px rgba(254, 44, 85, 0.1);
+        }
+
+        /* Button */
+        button.cta-btn {
+            background: linear-gradient(to right, #fe2c55, #ff1e4d);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 4.5vmin;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 10px 25px rgba(254, 44, 85, 0.3);
+            transition: transform 0.2s;
+            text-transform: uppercase;
+            touch-action: manipulation; /* Improved mobile touch response */
+        }
+        button.cta-btn:active {
+            transform: scale(0.95);
+        }
+        
+        button.cta-btn:disabled {
+            background: #ccc;
+            box-shadow: none;
+            cursor: not-allowed;
+            animation: none;
+        }
+
+        /* Mobile Optimizations */
+        @media (max-width: 768px) {
+            button.cta-btn {
+                font-size: 6vmin !important;
+                padding: 20px 10vw !important; /* Wider touch area */
+                width: 80%;
+                max-width: 320px;
+            }
+            
+            h1 {
+                font-size: 12vmin !important;
+            }
+
+            #success-text {
+                font-size: 8vmin !important; 
+                font-weight: 800;
+            }
+        }
+
+        /* Checkmark */
+        .checkmark-circle {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: linear-gradient(45deg, #25f4ee, #00d2ff);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 30px;
+            opacity: 0;
+            transform: scale(0);
+        }
+        .animate-check .checkmark-circle {
+            animation: popIn 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        .checkmark {
+            width: 40px;
+            height: 20px;
+            border-bottom: 6px solid white;
+            border-left: 6px solid white;
+            transform: rotate(-45deg) translate(2px, -4px);
+        }
+        @keyframes popIn {
+            0% { transform: scale(0); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* CINEMATIC Confetti Styles */
+        #confetti-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 20;
+        }
+        
+        .confetti {
+            position: absolute;
+            opacity: 0.9;
+            will-change: transform;
+        }
+
+        /* Enhanced Confetti Animations */
+        @keyframes fall-straight {
+            0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 1; }
+            80% { opacity: 1; }
+            100% { transform: translate3d(20px, 110vh, 0) rotate(720deg); opacity: 0; }
+        }
+
+        @keyframes fall-wobble {
+             0% { transform: translate3d(0, -10vh, 0) rotateX(0) rotateY(0); opacity: 1; }
+             25% { transform: translate3d(30px, 25vh, 0) rotateX(90deg) rotateY(45deg); }
+             50% { transform: translate3d(-30px, 50vh, 0) rotateX(180deg) rotateY(90deg); }
+             75% { transform: translate3d(30px, 75vh, 0) rotateX(270deg) rotateY(135deg); }
+             100% { transform: translate3d(0, 110vh, 0) rotateX(360deg) rotateY(180deg); opacity: 0; }
+        }
+
+        .hidden {
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Container -->
+    <div id="game-container"></div>
+
+    <!-- UI Overlay (Game HUD) -->
+    <div id="ui-layer">
+        <div id="card-container">
+            <div class="card-wrapper">
+                <img src="https://i.ibb.co/9HZkHp6M/TTcard.png" class="tt-card-bg" alt="Score Card">
+                <div class="coin-slots-container">
+                    <div class="slot" id="slot-0"></div>
+                    <div class="slot" id="slot-1"></div>
+                    <div class="slot" id="slot-2"></div>
+                    <div class="slot" id="slot-3"></div>
+                    <div class="slot" id="slot-4"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confetti Layer -->
+    <div id="confetti-container"></div>
+
+    <!-- Screens -->
+    <div id="start-screen">
+        <!-- Disabled initially, enabled by JS loading manager -->
+        <button id="start-btn" class="cta-btn" onclick="startGame()" disabled>LOADING...</button>
+    </div>
+
+    <div id="game-over-screen" class="hidden">
+        <h1>GAME OVER</h1>
+        <p>You missed the loot!</p>
+        <button class="cta-btn" onclick="resetGame()">TRY AGAIN</button>
+    </div>
+
+    <!-- Win Screen: Shows filled card -->
+    <div id="win-screen" class="hidden">
+        <h1>CONGRATS!</h1>
+        <div class="card-wrapper" style="margin-bottom: 30px;">
+            <img src="https://i.ibb.co/9HZkHp6M/TTcard.png" class="tt-card-bg" alt="Final Card">
+            <div class="coin-slots-container">
+                <div class="slot static-filled"></div>
+                <div class="slot static-filled"></div>
+                <div class="slot static-filled"></div>
+                <div class="slot static-filled"></div>
+                <div class="slot static-filled"></div>
+            </div>
+        </div>
+        <button class="cta-btn" onclick="goToWithdraw()">WITHDRAW ALL COINS</button>
+    </div>
+
+    <!-- Withdraw Screen: Form -->
+    <div id="withdraw-screen" class="hidden">
+        <h1>WITHDRAW</h1>
+        <p>Enter your TikTok Nickname</p>
+        <input type="text" id="nickname-input" placeholder="@username" autocomplete="off">
+        <button class="cta-btn" onclick="submitWithdraw()">CONTINUE</button>
+    </div>
+
+    <!-- Success Screen: Checkmark -->
+    <div id="success-screen" class="hidden">
+        <div class="checkmark-circle">
+            <div class="checkmark"></div>
+        </div>
+        <h1>SUCCESS!</h1>
+        <p id="success-text">Transaction Completed</p>
+        <button class="cta-btn" onclick="resetGame()" style="margin-top:20px; font-size: 3vmin; padding: 10px 30px; opacity: 0.8;">PLAY AGAIN</button>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // --- GAME CONFIGURATION ---
+        const ASSETS = {
+            chest: 'https://i.ibb.co/0pX8qKCJ/chestclosed.png',
+            coin: 'https://i.ibb.co/S42SJwyH/TTcoin.png'
+        };
+
+        const CONFIG = {
+            lanes: [-2.5, 0, 2.5], 
+            speedBase: 20, 
+            speedMax: 50,
+            jumpHeight: 3,
+            jumpDuration: 0.6,
+            laneSwitchSpeed: 15,
+            coinsToWin: 5
+        };
+
+        // --- GLOBAL VARIABLES ---
+        let scene, camera, renderer;
+        let player;
+        let clock;
+        let isPlaying = false;
+        let isGameWon = false;
+        let coinsCollected = 0;
+        let gameSpeed = CONFIG.speedBase;
+        
+        // Game Objects
+        const coins = [];
+        const obstacles = [];
+        const particles = [];
+        let floorGrid;
+        
+        let currentLane = 1; 
+        let targetX = 0;
+        let isJumping = false;
+        let verticalVelocity = 0;
+        
+        // --- ASSET LOADING ---
+        const manager = new THREE.LoadingManager();
+        manager.onLoad = function ( ) {
+            const btn = document.getElementById('start-btn');
+            btn.innerText = "TAP TO PLAY";
+            btn.disabled = false;
+        };
+
+        const loader = new THREE.TextureLoader(manager);
+
+        // --- HELPER FUNCTION FOR SCALING ---
+        function getBaseScale() {
+            return window.innerWidth < 768 ? 1.0 : 1.3;
+        }
+
+        // --- INITIALIZATION ---
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xf4f4f4); 
+            scene.fog = new THREE.FogExp2(0xf4f4f4, 0.035);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 3.5, 7);
+            camera.lookAt(0, 0, -5);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            document.getElementById('game-container').appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
+            scene.add(ambientLight);
+            
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+            dirLight.position.set(10, 20, 10);
+            dirLight.castShadow = true;
+            scene.add(dirLight);
+
+            createFloor();
+            createPlayer(); 
+            createParticleSystem();
+
+            clock = new THREE.Clock();
+
+            window.addEventListener('resize', onWindowResize, false);
+            setupInputs();
+            onWindowResize();
+            animate();
+        }
+
+        function createFloor() {
+            const gridHelper = new THREE.GridHelper(200, 200, 0x555555, 0x999999);
+            gridHelper.position.set(0, 0, -48);
+            gridHelper.scale.set(1, 1, 4); 
+            scene.add(gridHelper);
+            floorGrid = gridHelper;
+
+            const planeGeometry = new THREE.PlaneGeometry(200, 500);
+            const planeMaterial = new THREE.MeshBasicMaterial({ color: 0xeaeaea });
+            const plane = new THREE.Mesh(planeGeometry, planeMaterial);
+            plane.rotation.x = -Math.PI / 2;
+            plane.position.y = -0.1;
+            scene.add(plane);
+        }
+
+        function createPlayer() {
+            loader.load(ASSETS.chest, (texture) => {
+                const material = new THREE.SpriteMaterial({ map: texture });
+                player = new THREE.Sprite(material);
+                const aspect = texture.image.width / texture.image.height;
+                
+                const baseScale = getBaseScale();
+                player.scale.set(baseScale * aspect, baseScale, 1);
+                
+                player.position.set(0, 0.5, 0);
+                scene.add(player);
+            });
+        }
+
+        function createParticleSystem() {
+            const particleGeo = new THREE.BoxGeometry(0.1, 0.1, 2);
+            const particleMat = new THREE.MeshBasicMaterial({ 
+                color: 0x25f4ee, 
+                transparent: true, 
+                opacity: 0.4 
+            });
+
+            for(let i=0; i<30; i++) {
+                const p = new THREE.Mesh(particleGeo, particleMat);
+                p.position.set(
+                    (Math.random() - 0.5) * 20,
+                    Math.random() * 10,
+                    -Math.random() * 50
+                );
+                scene.add(p);
+                particles.push(p);
+            }
+        }
+
+        function spawnCoin(laneIndexOverride = null, heightOverride = 1) {
+            loader.load(ASSETS.coin, (texture) => {
+                const material = new THREE.SpriteMaterial({ map: texture });
+                const coin = new THREE.Sprite(material);
+                
+                const coinScale = window.innerWidth < 768 ? 1.0 : 1.3;
+                coin.scale.set(coinScale, coinScale, 1);
+                
+                const laneIndex = laneIndexOverride !== null ? laneIndexOverride : Math.floor(Math.random() * 3);
+                coin.position.set(CONFIG.lanes[laneIndex], heightOverride, -60); 
+                
+                coin.userData = { 
+                    type: 'coin', 
+                    active: true,
+                    lane: laneIndex,
+                    initialY: heightOverride 
+                };
+                
+                scene.add(coin);
+                coins.push(coin);
+            });
+        }
+
+        function spawnObstacle() {
+            const geometry = new THREE.BoxGeometry(1.5, 1.5, 0.5);
+            const materials = [
+                new THREE.MeshBasicMaterial({ color: 0x00e5ff }),
+                new THREE.MeshBasicMaterial({ color: 0xff4081 }),
+                new THREE.MeshBasicMaterial({ color: 0xffffff }), 
+                new THREE.MeshBasicMaterial({ color: 0xcccccc }), 
+                new THREE.MeshBasicMaterial({ color: 0xff4081 }), 
+                new THREE.MeshBasicMaterial({ color: 0x00e5ff })
+            ];
+            
+            const obstacle = new THREE.Mesh(geometry, materials);
+            const laneIndex = Math.floor(Math.random() * 3);
+            
+            obstacle.position.set(CONFIG.lanes[laneIndex], 0.75, -60);
+            obstacle.userData = { 
+                type: 'obstacle',
+                active: true,
+                lane: laneIndex 
+            };
+            
+            scene.add(obstacle);
+            obstacles.push(obstacle);
+
+            if (Math.random() < 0.5) {
+                spawnCoin(laneIndex, 2.6); 
+            }
+        }
+
+        function spawnFullBarrier() {
+            for (let i = 0; i < 3; i++) {
+                const geometry = new THREE.BoxGeometry(1.5, 1.5, 0.5);
+                const material = new THREE.MeshBasicMaterial({ color: 0xff2244 }); 
+                
+                const obstacle = new THREE.Mesh(geometry, material);
+                obstacle.position.set(CONFIG.lanes[i], 0.75, -60);
+                obstacle.userData = { 
+                    type: 'obstacle',
+                    active: true,
+                    lane: i 
+                };
+                
+                scene.add(obstacle);
+                obstacles.push(obstacle);
+            }
+            spawnCoin(1, 2.6);
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.add('hidden');
+            document.getElementById('win-screen').classList.add('hidden');
+            document.getElementById('withdraw-screen').classList.add('hidden');
+            document.getElementById('success-screen').classList.add('hidden');
+            document.getElementById('ui-layer').classList.remove('hidden');
+            document.getElementById('success-screen').classList.remove('animate-check');
+            document.getElementById('confetti-container').innerHTML = '';
+
+            isPlaying = true;
+            isGameWon = false;
+            coinsCollected = 0;
+            gameSpeed = CONFIG.speedBase;
+            updateUI();
+            
+            coins.forEach(c => scene.remove(c));
+            obstacles.forEach(o => scene.remove(o));
+            coins.length = 0;
+            obstacles.length = 0;
+            
+            currentLane = 1;
+            targetX = CONFIG.lanes[1];
+            if(player) {
+                player.position.set(0, 0.5, 0);
+            }
+
+            spawnLoop();
+        }
+
+        function resetGame() {
+            startGame();
+        }
+
+        function gameOver() {
+            isPlaying = false;
+            document.getElementById('game-over-screen').classList.remove('hidden');
+            document.getElementById('ui-layer').classList.add('hidden');
+        }
+
+        function gameWin() {
+            isPlaying = false;
+            document.getElementById('win-screen').classList.remove('hidden');
+            document.getElementById('ui-layer').classList.add('hidden');
+        }
+
+        function goToWithdraw() {
+            document.getElementById('win-screen').classList.add('hidden');
+            document.getElementById('withdraw-screen').classList.remove('hidden');
+            document.getElementById('nickname-input').value = ''; 
+        }
+
+        function submitWithdraw() {
+            const nickname = document.getElementById('nickname-input').value;
+            if (nickname.trim() === '') return;
+
+            const withdrawScreen = document.getElementById('withdraw-screen');
+            const successScreen = document.getElementById('success-screen');
+
+            withdrawScreen.classList.add('hidden');
+            successScreen.classList.remove('hidden');
+            
+            setTimeout(() => {
+                successScreen.classList.add('animate-check');
+            }, 100);
+
+            launchConfetti();
+        }
+
+        function launchConfetti() {
+            const container = document.getElementById('confetti-container');
+            const colors = ['#25f4ee', '#fe2c55', '#ffffff', '#ffd700', '#00e5ff'];
+
+            for (let i = 0; i < 600; i++) {
+                const confetti = document.createElement('div');
+                confetti.classList.add('confetti');
+                
+                const bg = colors[Math.floor(Math.random() * colors.length)];
+                const left = Math.random() * 100 + 'vw';
+                const size = Math.random() * 10 + 5 + 'px'; 
+                
+                const animDuration = (Math.random() * 2 + 4.5) + 's'; 
+                const animDelay = (Math.random() * 0.5) + 's';
+                
+                confetti.style.backgroundColor = bg;
+                confetti.style.left = left;
+                confetti.style.width = size;
+                
+                if(Math.random() > 0.5) confetti.style.borderRadius = "50%";
+
+                confetti.style.height = size;
+                
+                confetti.style.animationName = Math.random() > 0.5 ? 'fall-wobble' : 'fall-straight';
+                confetti.style.animationDuration = animDuration;
+                confetti.style.animationDelay = animDelay;
+                
+                container.appendChild(confetti);
+            }
+        }
+
+        function spawnLoop() {
+            if (!isPlaying) return;
+
+            const rand = Math.random();
+            if (rand < 0.2) {
+                spawnFullBarrier();
+            } else if (rand < 0.6) {
+                spawnCoin();
+            } else {
+                spawnObstacle();
+            }
+
+            const spawnRate = Math.max(500, 1800 - (gameSpeed * 15));
+            setTimeout(spawnLoop, spawnRate);
+        }
+
+        function updateUI() {
+            for(let i=0; i<5; i++) {
+                const slot = document.getElementById(`slot-${i}`);
+                if (i < coinsCollected) {
+                    slot.classList.add('filled');
+                } else {
+                    slot.classList.remove('filled');
+                }
+            }
+        }
+        
+        function handleJump() {
+            if (!isJumping && isPlaying) {
+                isJumping = true;
+                verticalVelocity = 14; 
+                if(player) {
+                    const base = getBaseScale();
+                    player.scale.y = base * 0.8; 
+                }
+            }
+        }
+
+        function switchLane(direction) {
+            if (!isPlaying) return;
+            
+            if (direction === 'left' && currentLane > 0) {
+                currentLane--;
+                if(player) player.material.rotation = 0.2;
+            } else if (direction === 'right' && currentLane < 2) {
+                currentLane++;
+                if(player) player.material.rotation = -0.2;
+            }
+            targetX = CONFIG.lanes[currentLane];
+        }
+
+        function update(delta) {
+            if(player) player.material.rotation *= 0.9;
+
+            particles.forEach(p => {
+                p.position.z += (gameSpeed * 1.5) * delta;
+                if(p.position.z > 5) {
+                    p.position.z = -60;
+                    p.position.x = (Math.random() - 0.5) * 30;
+                    p.position.y = Math.random() * 15;
+                }
+            });
+
+            if (!isPlaying || !player) return;
+
+            gameSpeed = Math.min(CONFIG.speedMax, gameSpeed + (delta * 0.2));
+            player.position.x += (targetX - player.position.x) * (CONFIG.laneSwitchSpeed * delta);
+
+            if (isJumping) {
+                player.position.y += verticalVelocity * delta;
+                verticalVelocity -= 45 * delta;
+
+                const base = getBaseScale();
+                if (player.scale.y < base * 1.5) player.scale.y += delta * 2;
+
+                if (player.position.y <= 0.5) {
+                    player.position.y = 0.5;
+                    isJumping = false;
+                    verticalVelocity = 0;
+                    player.scale.y = base; 
+                }
+            } else {
+                const time = Date.now() * 0.015;
+                player.material.rotation = Math.sin(time) * 0.1;
+                player.position.y = 0.5 + Math.abs(Math.sin(time)) * 0.1;
+            }
+
+            floorGrid.position.z += gameSpeed * delta;
+            if (floorGrid.position.z > 0) {
+                floorGrid.position.z -= 48;
+            }
+
+            [...coins, ...obstacles].forEach((obj, index) => {
+                obj.position.z += gameSpeed * delta;
+
+                if (obj.userData.type === 'coin') {
+                    obj.position.y = obj.userData.initialY + Math.sin(Date.now() * 0.005) * 0.2;
+                }
+
+                if (obj.position.z > 5) {
+                    scene.remove(obj);
+                    if (obj.userData.type === 'coin') coins.splice(coins.indexOf(obj), 1);
+                    else obstacles.splice(obstacles.indexOf(obj), 1);
+                    return;
+                }
+
+                const dx = Math.abs(player.position.x - obj.position.x);
+                const dz = Math.abs(player.position.z - obj.position.z);
+                const dy = Math.abs(player.position.y - obj.position.y);
+
+                if (obj.userData.active && dx < 0.8 && dz < 0.8) {
+                    if (obj.userData.type === 'coin') {
+                        if (dy < 1.5) { 
+                            coinsCollected++;
+                            updateUI();
+                            obj.userData.active = false;
+                            scene.remove(obj);
+                            coins.splice(coins.indexOf(obj), 1);
+
+                            if (coinsCollected >= CONFIG.coinsToWin && !isGameWon) {
+                                isGameWon = true;
+                                setTimeout(gameWin, 1000);
+                            }
+                        }
+                    } else if (obj.userData.type === 'obstacle') {
+                        if (player.position.y < 1.3 && !isGameWon) {
+                            gameOver();
+                        }
+                    }
+                }
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            update(delta);
+            renderer.render(scene, camera);
+        }
+
+        function setupInputs() {
+            // Keyboard
+            document.addEventListener('keydown', (e) => {
+                if (!isPlaying && !document.getElementById('start-screen').classList.contains('hidden') && e.code === 'Space') {
+                     const btn = document.getElementById('start-btn');
+                     if (!btn.disabled) startGame();
+                }
+                
+                switch(e.code) {
+                    case 'ArrowLeft': switchLane('left'); break;
+                    case 'ArrowRight': switchLane('right'); break;
+                    case 'ArrowUp': handleJump(); break;
+                    case 'Space': handleJump(); break;
+                }
+            });
+
+            // Touch
+            let touchStartX = 0;
+            let touchStartY = 0;
+
+            document.addEventListener('touchstart', (e) => {
+                // Ignore touches on UI controls for game input
+                if(e.target.closest('button') || e.target.closest('input')) return;
+
+                touchStartX = e.changedTouches[0].screenX;
+                touchStartY = e.changedTouches[0].screenY;
+            }, {passive: false});
+
+            document.addEventListener('touchmove', (e) => {
+                // Allow interactions with UI elements
+                if (e.target.closest('button') || e.target.closest('input')) return;
+                
+                e.preventDefault(); 
+            }, {passive: false});
+
+            document.addEventListener('touchend', (e) => {
+                if (e.target.closest('button') || e.target.closest('input')) return;
+
+                const touchEndX = e.changedTouches[0].screenX;
+                const touchEndY = e.changedTouches[0].screenY;
+                handleSwipe(touchStartX, touchStartY, touchEndX, touchEndY);
+            });
+        }
+
+        function handleSwipe(startX, startY, endX, endY) {
+            const diffX = endX - startX;
+            const diffY = endY - startY;
+
+            if (Math.abs(diffX) > Math.abs(diffY)) {
+                if (Math.abs(diffX) > 20) { 
+                    if (diffX > 0) switchLane('right');
+                    else switchLane('left');
+                }
+            } else {
+                if (diffY < -20) {
+                    handleJump();
+                }
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+
+            const isPortrait = window.innerHeight > window.innerWidth;
+            const laneOffset = isPortrait ? 1.3 : 2.5; 
+            CONFIG.lanes = [-laneOffset, 0, laneOffset];
+            
+            targetX = CONFIG.lanes[currentLane];
+
+            // Resize player if needed
+            if (player && player.material.map && player.material.map.image) {
+                const texture = player.material.map;
+                const aspect = texture.image.width / texture.image.height;
+                const baseScale = getBaseScale();
+                player.scale.set(baseScale * aspect, baseScale, 1);
+            }
+
+            // Resize existing coins
+            const coinScale = window.innerWidth < 768 ? 1.0 : 1.3;
+            coins.forEach(coin => {
+                coin.scale.set(coinScale, coinScale, 1);
+            });
+        }
+
+        init();
+
+    </script>
+</body>
+</html>
